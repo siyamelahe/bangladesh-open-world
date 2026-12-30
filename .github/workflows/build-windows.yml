@@ -1,0 +1,57 @@
+name: Unity Windows Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unity-windows-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build Windows player
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Validate Unity project and read editor version
+        id: unity
+        shell: bash
+        run: |
+          if [ ! -f "ProjectSettings/ProjectVersion.txt" ]; then
+            echo "::error::Unity project source is not uploaded yet. ProjectSettings/ProjectVersion.txt is missing."
+            exit 1
+          fi
+          VERSION="$(sed -n 's/^m_EditorVersion: *//p' ProjectSettings/ProjectVersion.txt | head -n 1)"
+          if [ -z "$VERSION" ]; then
+            echo "::error::Could not read m_EditorVersion from ProjectSettings/ProjectVersion.txt."
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Detected Unity version: $VERSION"
+
+      - name: Build Windows player
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: .
+          targetPlatform: StandaloneWindows64
+          unityVersion: ${{ steps.unity.outputs.version }}
+          buildName: BangladeshOpenWorld
+          buildsPath: build
+          allowDirtyBuild: true
+
+      - name: Upload Windows build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BangladeshOpenWorld-Windows
+          path: build/StandaloneWindows64
+          if-no-files-found: error
+          retention-days: 7
