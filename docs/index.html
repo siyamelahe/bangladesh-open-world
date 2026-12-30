@@ -1,0 +1,281 @@
+&lt;!DOCTYPE html&gt;
+&lt;html lang="en"&gt;
+&lt;head&gt;
+&lt;meta charset="utf-8" /&gt;
+&lt;meta name="viewport" content="width=device-width, initial-scale=1" /&gt;
+&lt;title&gt;Bangladesh Open World - Interim Browser Prototype&lt;/title&gt;
+&lt;style&gt;
+  html, body { margin:0; padding:0; overflow:hidden; background:#0b1e2b; font-family: system-ui, Arial, sans-serif; }
+  #hud {
+    position:fixed; top:12px; left:12px; z-index:10; color:#fff;
+    background:rgba(0,40,20,0.55); border:1px solid #2e7d32; border-radius:8px;
+    padding:10px 14px; max-width:340px; line-height:1.4; backdrop-filter: blur(3px);
+  }
+  #hud h1 { font-size:14px; margin:0 0 6px; color:#ffd54f; }
+  #hud .tag { display:inline-block; background:#c62828; color:#fff; font-size:11px;
+    padding:2px 6px; border-radius:4px; margin-bottom:6px; font-weight:bold; }
+  #hud p { font-size:12px; margin:4px 0; }
+  #hud kbd { background:#111; border:1px solid #444; border-radius:3px; padding:0 4px; font-size:11px; }
+  #crosshair { position:fixed; top:50%; left:50%; width:6px; height:6px; margin:-3px 0 0 -3px;
+    border:1px solid rgba(255,255,255,0.8); border-radius:50%; z-index:9; pointer-events:none; }
+  #start { position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
+    background:rgba(0,0,0,0.6); z-index:20; color:#fff; cursor:pointer; flex-direction:column; }
+  #start div { background:#2e7d32; padding:14px 26px; border-radius:10px; font-size:18px; }
+&lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+&lt;div id="hud"&gt;
+  &lt;span class="tag"&gt;INTERIM BROWSER PROTOTYPE - NOT the Unity build&lt;/span&gt;
+  &lt;h1&gt;Bangladesh Open World (Web Preview)&lt;/h1&gt;
+  &lt;p&gt;&lt;kbd&gt;W&lt;/kbd&gt;&lt;kbd&gt;A&lt;/kbd&gt;&lt;kbd&gt;S&lt;/kbd&gt;&lt;kbd&gt;D&lt;/kbd&gt; or Arrow keys: move&lt;/p&gt;
+  &lt;p&gt;Mouse: look around (click to lock)&lt;/p&gt;
+  &lt;p&gt;&lt;kbd&gt;Shift&lt;/kbd&gt;: run &amp; bsp; &lt;kbd&gt;Space&lt;/kbd&gt;: jump&lt;/p&gt;
+  &lt;p&gt;A Bangladesh-inspired road scene with lane markings, shops, trees, vehicles, sunlight and fog.&lt;/p&gt;
+&lt;/div&gt;
+&lt;div id="crosshair"&gt;&lt;/div&gt;
+&lt;div id="start"&gt;&lt;div&gt;Click to start (locks mouse for looking)&lt;/div&gt;&lt;/div&gt;
+
+&lt;script type="importmap"&gt;
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.170.0/build/three.module.js"
+  }
+}
+&lt;/script&gt;
+
+&lt;script type="module"&gt;
+import * as THREE from 'three';
+
+// ---------- Renderer / Scene / Camera ----------
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87b5d5);
+scene.fog = new THREE.Fog(0x87b5d5, 40, 260);
+
+const camera = new THREE.PerspectiveCamera(70, window.innerWidth/window.innerHeight, 0.1, 1000);
+camera.position.set(0, 1.7, 8);
+
+// ---------- Lighting (sunlight + ambient) ----------
+const hemi = new THREE.HemisphereLight(0xbfd8ff, 0x4a3b28, 0.6);
+scene.add(hemi);
+
+const sun = new THREE.DirectionalLight(0xfff2cc, 1.4);
+sun.position.set(60, 90, 30);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 300;
+sun.shadow.camera.left = -120;
+sun.shadow.camera.right = 120;
+sun.shadow.camera.top = 120;
+sun.shadow.camera.bottom = -120;
+scene.add(sun);
+
+// ---------- Ground ----------
+const groundMat = new THREE.MeshStandardMaterial({ color:0x6b8e4e, roughness:1 });
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), groundMat);
+ground.rotation.x = -Math.PI/2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// ---------- Road with lane markings ----------
+const roadGroup = new THREE.Group();
+const roadMat = new THREE.MeshStandardMaterial({ color:0x2b2b2b, roughness:0.95 });
+const road = new THREE.Mesh(new THREE.PlaneGeometry(12, 500), roadMat);
+road.rotation.x = -Math.PI/2;
+road.position.y = 0.01;
+road.receiveShadow = true;
+roadGroup.add(road);
+
+// dashed center line
+const dashMat = new THREE.MeshStandardMaterial({ color:0xf5d400 });
+for (let z = -250; z &lt; 250; z += 8) {
+  const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 4), dashMat);
+  dash.rotation.x = -Math.PI/2;
+  dash.position.set(0, 0.02, z);
+  roadGroup.add(dash);
+}
+// white edge lines
+const edgeMat = new THREE.MeshStandardMaterial({ color:0xffffff });
+[-5.6, 5.6].forEach(x =&gt; {
+  const edge = new THREE.Mesh(new THREE.PlaneGeometry(0.25, 500), edgeMat);
+  edge.rotation.x = -Math.PI/2;
+  edge.position.set(x, 0.02, 0);
+  roadGroup.add(edge);
+});
+scene.add(roadGroup);
+
+// ---------- Bangladeshi-style shop / building blocks ----------
+const shopColors = [0xe63946, 0xf4a261, 0x2a9d8f, 0x8e44ad, 0x1d7a3e, 0xd4a017, 0x3d5a80];
+function makeShop(x, z, rotY) {
+  const g = new THREE.Group();
+  const w = 6 + Math.random()*3;
+  const h = 4 + Math.random()*4;
+  const d = 6;
+  const color = shopColors[Math.floor(Math.random()*shopColors.length)];
+  const body = new THREE.Mesh(
+    new THREE.BoxGeometry(w, h, d),
+    new THREE.MeshStandardMaterial({ color, roughness:0.9 })
+  );
+  body.position.y = h/2;
+  body.castShadow = true; body.receiveShadow = true;
+  g.add(body);
+  // flat roof lip
+  const roof = new THREE.Mesh(
+    new THREE.BoxGeometry(w+0.6, 0.4, d+0.6),
+    new THREE.MeshStandardMaterial({ color:0x8d6e63 })
+  );
+  roof.position.y = h + 0.2; roof.castShadow = true;
+  g.add(roof);
+  // awning
+  const awning = new THREE.Mesh(
+    new THREE.BoxGeometry(w*0.9, 0.15, 1.6),
+    new THREE.MeshStandardMaterial({ color:0xffb703 })
+  );
+  awning.position.set(0, 2.6, d/2 + 0.7);
+  awning.castShadow = true;
+  g.add(awning);
+  // door
+  const door = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.4, 2.4),
+    new THREE.MeshStandardMaterial({ color:0x4e342e })
+  );
+  door.position.set(0, 1.2, d/2 + 0.02);
+  g.add(door);
+  // sign board
+  const sign = new THREE.Mesh(
+    new THREE.BoxGeometry(w*0.8, 0.9, 0.15),
+    new THREE.MeshStandardMaterial({ color:0xffffff })
+  );
+  sign.position.set(0, h - 0.6, d/2 + 0.1);
+  g.add(sign);
+  g.position.set(x, 0, z);
+  g.rotation.y = rotY;
+  return g;
+}
+for (let z = -240; z &lt; 240; z += 22) {
+  scene.add(makeShop(-14 - Math.random()*4, z, Math.PI/2));
+  scene.add(makeShop( 14 + Math.random()*4, z + 10, -Math.PI/2));
+}
+
+// ---------- Trees ----------
+function makeTree(x, z) {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.25, 0.35, 3, 8),
+    new THREE.MeshStandardMaterial({ color:0x6d4c41 })
+  );
+  trunk.position.y = 1.5; trunk.castShadow = true;
+  g.add(trunk);
+  const foliage = new THREE.Mesh(
+    new THREE.SphereGeometry(1.8, 10, 8),
+    new THREE.MeshStandardMaterial({ color:0x2e7d32 })
+  );
+  foliage.position.y = 3.8; foliage.castShadow = true;
+  g.add(foliage);
+  g.position.set(x, 0, z);
+  return g;
+}
+for (let i = 0; i &lt; 60; i++) {
+  const side = Math.random() &gt; 0.5 ? 1 : -1;
+  scene.add(makeTree(side * (22 + Math.random()*30), -240 + Math.random()*480));
+}
+
+// ---------- A few vehicles ----------
+function makeVehicle(color, x, z, rotY) {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(2, 1, 4.2), bodyMat);
+  body.position.y = 0.8; body.castShadow = true;
+  g.add(body);
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.9, 2), bodyMat);
+  cabin.position.set(0, 1.7, -0.2); cabin.castShadow = true;
+  g.add(cabin);
+  const wheelGeo = new THREE.CylinderGeometry(0.4, 0.4, 0.3, 12);
+  const wheelMat = new THREE.MeshStandardMaterial({ color:0x111111 });
+  [[-1,1.3],[1,1.3],[-1,-1.3],[1,-1.3]].forEach(([wx,wz]) =&gt; {
+    const wheel = new THREE.Mesh(wheelGeo, wheelMat);
+    wheel.rotation.z = Math.PI/2;
+    wheel.position.set(wx, 0.4, wz);
+    g.add(wheel);
+  });
+  g.position.set(x, 0, z);
+  g.rotation.y = rotY;
+  return g;
+}
+const vehicles = [
+  makeVehicle(0xe63946, -3, -40, 0),
+  makeVehicle(0x1d7a3e,  3,  20, Math.PI),
+  makeVehicle(0xf4a261, -3,  90, 0),
+  makeVehicle(0x3d5a80,  3, -120, Math.PI)
+];
+vehicles.forEach(v =&gt; scene.add(v));
+
+// ---------- Controls: WASD / arrows + mouse-look ----------
+const keys = {};
+addEventListener('keydown', e =&gt; { keys[e.code] = true; });
+addEventListener('keyup',   e =&gt; { keys[e.code] = false; });
+
+let yaw = 0, pitch = 0;
+const startEl = document.getElementById('start');
+startEl.addEventListener('click', () =&gt; {
+  startEl.style.display = 'none';
+  renderer.domElement.requestPointerLock();
+});
+renderer.domElement.addEventListener('click', () =&gt; {
+  if (document.pointerLockElement !== renderer.domElement) renderer.domElement.requestPointerLock();
+});
+addEventListener('mousemove', e =&gt; {
+  if (document.pointerLockElement !== renderer.domElement) return;
+  yaw   -= e.movementX * 0.0022;
+  pitch -= e.movementY * 0.0022;
+  pitch = Math.max(-1.2, Math.min(1.2, pitch));
+});
+
+let vy = 0, onGround = true;
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+
+  // camera orientation from yaw/pitch
+  const euler = new THREE.Euler(pitch, yaw, 0, 'YXZ');
+  camera.quaternion.setFromEuler(euler);
+
+  // movement
+  const speed = (keys['ShiftLeft'] || keys['ShiftRight']) ? 14 : 6;
+  const forward = new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
+  forward.y = 0; forward.normalize();
+  const right = new THREE.Vector3(1,0,0).applyQuaternion(camera.quaternion);
+  right.y = 0; right.normalize();
+  const move = new THREE.Vector3();
+  if (keys['KeyW'] || keys['ArrowUp'])    move.add(forward);
+  if (keys['KeyS'] || keys['ArrowDown'])  move.sub(forward);
+  if (keys['KeyD'] || keys['ArrowRight']) move.add(right);
+  if (keys['KeyA'] || keys['ArrowLeft'])  move.sub(right);
+  if (move.lengthSq() &gt; 0) { move.normalize().multiplyScalar(speed * dt); camera.position.add(move); }
+
+  // jump / gravity
+  if ((keys['Space']) &amp;&amp; onGround) { vy = 6; onGround = false; }
+  vy -= 18 * dt;
+  camera.position.y += vy * dt;
+  if (camera.position.y &lt;= 1.7) { camera.position.y = 1.7; vy = 0; onGround = true; }
+
+  renderer.render(scene, camera);
+}
+animate();
+
+addEventListener('resize', () =&gt; {
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+&lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;
